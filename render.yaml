@@ -1,0 +1,45 @@
+# Render Blueprint for DocuQuery AI Backend + Postgres (pgvector) + Key Value
+# https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: docuquery-backend
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: docuquery-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: docuquery-redis
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://jay-vardhan-14.github.io
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_BASE_URL
+        sync: false
+
+  - type: keyvalue
+    name: docuquery-redis
+    plan: free
+    region: oregon
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
+
+databases:
+  - name: docuquery-db
+    plan: free
+    region: oregon
+    databaseName: docuquery
+    user: docuquery

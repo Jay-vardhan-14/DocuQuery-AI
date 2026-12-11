@@ -10,6 +10,7 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from app.config import settings
 
@@ -42,27 +43,31 @@ async def check_rate_limit(user_id: UUID) -> None:
     Raises:
         HTTPException: 429 Too Many Requests if rate limit exceeded.
     """
-    redis = await get_redis()
-    key = f"rate_limit:{user_id}"
-    now = time.time()
-    window_start = now - 60  # 1-minute sliding window
+    try:
+        redis = await get_redis()
+        key = f"rate_limit:{user_id}"
+        now = time.time()
+        window_start = now - 60  # 1-minute sliding window
 
-    pipe = redis.pipeline()
+        pipe = redis.pipeline()
 
-    # Remove entries outside the window
-    pipe.zremrangebyscore(key, 0, window_start)
+        # Remove entries outside the window
+        pipe.zremrangebyscore(key, 0, window_start)
 
-    # Count entries in the current window
-    pipe.zcard(key)
+        # Count entries in the current window
+        pipe.zcard(key)
 
-    # Add current request
-    pipe.zadd(key, {str(now): now})
+        # Add current request
+        pipe.zadd(key, {str(now): now})
 
-    # Set expiry on the key (cleanup)
-    pipe.expire(key, 120)
+        # Set expiry on the key (cleanup)
+        pipe.expire(key, 120)
 
-    results = await pipe.execute()
-    request_count = results[1]
+        results = await pipe.execute()
+        request_count = results[1]
+    except (RedisError, OSError) as exc:
+        logger.warning("Rate limiter skipped (Redis unavailable): %s", exc)
+        return
 
     if request_count >= settings.RATE_LIMIT_PER_MINUTE:
         logger.warning(
