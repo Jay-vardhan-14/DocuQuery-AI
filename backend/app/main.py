@@ -25,8 +25,11 @@ async def lifespan(app: FastAPI):
     """Application lifespan — startup and shutdown events."""
     # Startup
     logger.info("Starting %s v%s", settings.APP_NAME, settings.APP_VERSION)
-    await init_db()
-    logger.info("Database initialized, pgvector extension ensured")
+    try:
+        await init_db()
+        logger.info("Database initialized, pgvector extension ensured")
+    except Exception as exc:
+        logger.exception("Database startup initialization failed: %s", exc)
     yield
     # Shutdown
     logger.info("Shutting down %s", settings.APP_NAME)

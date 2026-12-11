@@ -8,18 +8,15 @@ Create Date: 2026-06-27
 from typing import Sequence, Union
 
 from alembic import op
+import bcrypt
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import UUID, ARRAY
-from passlib.context import CryptContext
 
 # revision identifiers, used by Alembic.
 revision: str = "001_initial"
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
-
-# Password hashing for seed data
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def upgrade() -> None:
@@ -114,7 +111,7 @@ def upgrade() -> None:
     op.create_index("idx_audit_created", "audit_logs", ["created_at"])
 
     # Seed default admin user (password: password123)
-    admin_password_hash = pwd_context.hash("password123")
+    admin_password_hash = bcrypt.hashpw(b"password123", bcrypt.gensalt()).decode("utf-8")
     op.execute(
         sa.text(
             "INSERT INTO users (email, password_hash, full_name, role) "

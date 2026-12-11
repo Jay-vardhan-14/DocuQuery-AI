@@ -21,12 +21,23 @@ logger = logging.getLogger(__name__)
 
 
 def normalize_asyncpg_scheme(raw_url: str) -> str:
-    """Ensure PostgreSQL URLs from PaaS providers use the asyncpg driver."""
-    if raw_url.startswith("postgres://"):
-        return "postgresql+asyncpg://" + raw_url[len("postgres://"):]
-    if raw_url.startswith("postgresql://"):
-        return "postgresql+asyncpg://" + raw_url[len("postgresql://"):]
-    return raw_url
+    """Ensure PostgreSQL URLs use asyncpg and encode extra '@' in passwords."""
+    url_str = raw_url.strip()
+    if url_str.startswith("postgres://"):
+        url_str = "postgresql+asyncpg://" + url_str[len("postgres://"):]
+    elif url_str.startswith("postgresql://"):
+        url_str = "postgresql+asyncpg://" + url_str[len("postgresql://"):]
+
+    if "://" in url_str:
+        scheme, rest = url_str.split("://", 1)
+        authority, sep, tail = rest.partition("/")
+        if authority.count("@") > 1:
+            userinfo, host_port = authority.rsplit("@", 1)
+            user, colon, password = userinfo.partition(":")
+            if colon:
+                userinfo = f"{user}:{password.replace('@', '%40')}"
+            url_str = f"{scheme}://{userinfo}@{host_port}{sep}{tail}"
+    return url_str
 
 
 def prepare_async_db_config(raw_url: str) -> tuple[str, dict]:
@@ -122,7 +133,12 @@ async def init_db() -> None:
         from app.services.auth_service import hash_password
 
         async with engine.begin() as conn:
-            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            await conn.execute(text("SET LOCAL search_path TO public, extensions"))
+            ext = await conn.execute(
+                text("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
+            )
+            if ext.scalar_one_or_none() is None:
+                await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             await conn.run_sync(Base.metadata.create_all)
 
             existing_admin = await conn.execute(

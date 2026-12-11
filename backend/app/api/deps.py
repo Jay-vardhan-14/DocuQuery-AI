@@ -11,7 +11,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import async_session_factory
+from app.database import get_db
 from app.models.user import User
 from app.security.jwt_handler import JWTError, verify_token
 from app.services.auth_service import get_user_by_id
@@ -20,22 +20,6 @@ logger = logging.getLogger(__name__)
 
 # Bearer token extraction scheme
 security_scheme = HTTPBearer()
-
-
-async def get_db() -> AsyncSession:
-    """Provide an async database session.
-
-    Yields:
-        An async SQLAlchemy session that auto-closes after use.
-    """
-    async with async_session_factory() as session:
-        try:
-            yield session
-        except Exception:
-            await session.rollback()
-            raise
-        finally:
-            await session.close()
 
 
 async def get_current_user(
