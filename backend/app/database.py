@@ -3,6 +3,8 @@
 import asyncio
 import logging
 import os
+import uuid
+from datetime import datetime, timezone
 from typing import AsyncGenerator
 
 from sqlalchemy import text
@@ -146,17 +148,23 @@ async def init_db() -> None:
                 {"email": "admin@docuquery.ai"},
             )
             if existing_admin.scalar_one_or_none() is None:
+                now = datetime.now(timezone.utc)
                 await conn.execute(
                     text(
-                        "INSERT INTO users (email, password_hash, full_name, role) "
-                        "VALUES (:email, :password_hash, :full_name, :role) "
+                        "INSERT INTO users "
+                        "(id, email, password_hash, full_name, role, is_active, created_at, updated_at) "
+                        "VALUES (:id, :email, :password_hash, :full_name, :role, :is_active, :created_at, :updated_at) "
                         "ON CONFLICT (email) DO NOTHING"
                     ),
                     {
+                        "id": uuid.uuid4(),
                         "email": "admin@docuquery.ai",
                         "password_hash": hash_password("password123"),
                         "full_name": "System Admin",
                         "role": "admin",
+                        "is_active": True,
+                        "created_at": now,
+                        "updated_at": now,
                     },
                 )
                 logger.info("Seeded default admin user (admin@docuquery.ai)")
