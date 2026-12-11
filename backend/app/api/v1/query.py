@@ -23,6 +23,7 @@ from app.schemas.query import (
 from app.security.prompt_guard import detect_prompt_injection
 from app.security.rate_limiter import check_rate_limit
 from app.services.audit_service import get_user_query_history
+from app.services.embedding_service import EmbeddingError
 from app.services.rag_service import query_pipeline
 
 logger = logging.getLogger(__name__)
@@ -74,12 +75,19 @@ async def ask_question(
         )
 
     # Step 3: Execute RAG pipeline
-    result = await query_pipeline(
-        question=body.question,
-        user_role=current_user.role,
-        user_id=current_user.id,
-        db=db,
-    )
+    try:
+        result = await query_pipeline(
+            question=body.question,
+            user_role=current_user.role,
+            user_id=current_user.id,
+            db=db,
+        )
+    except (EmbeddingError, RuntimeError) as exc:
+        logger.error("RAG pipeline failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        )
 
     return QueryResponse(**result)
 

@@ -109,6 +109,7 @@ async def retrieve_relevant_chunks(
 
     # Step 3: Execute RBAC-filtered vector similarity search
     # CRITICAL: The WHERE clause enforces RBAC at the SQL level
+    await db.execute(text("SET LOCAL search_path TO public, extensions"))
     sql = text("""
         SELECT
             dc.id            AS chunk_id,
@@ -117,12 +118,12 @@ async def retrieve_relevant_chunks(
             dc.content       AS content,
             dc.chunk_index   AS chunk_index,
             dc.access_level  AS access_level,
-            1 - (dc.embedding <=> :embedding) AS similarity_score
+            1 - (dc.embedding <=> CAST(:embedding AS vector)) AS similarity_score
         FROM document_chunks dc
         JOIN documents d ON d.id = dc.document_id
         WHERE dc.access_level = ANY(:allowed_levels)
           AND dc.embedding IS NOT NULL
-        ORDER BY dc.embedding <=> :embedding
+        ORDER BY dc.embedding <=> CAST(:embedding AS vector)
         LIMIT :top_k
     """)
 

@@ -1,7 +1,7 @@
 """Application configuration loaded from environment variables."""
 
 from pydantic_settings import BaseSettings
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from typing import List
 
 
@@ -36,6 +36,25 @@ class Settings(BaseSettings):
     # OpenAI / AI Studio
     OPENAI_API_KEY: str = ""
     OPENAI_BASE_URL: str | None = None
+
+    @field_validator("OPENAI_API_KEY", mode="before")
+    @classmethod
+    def strip_api_key(cls, value: str) -> str:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("OPENAI_BASE_URL", mode="before")
+    @classmethod
+    def normalize_base_url(cls, value: str | None) -> str | None:
+        if not isinstance(value, str):
+            return value
+        cleaned = value.strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def default_gemini_base_url(self):
+        if self.OPENAI_API_KEY.startswith("AIza") and not self.OPENAI_BASE_URL:
+            self.OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+        return self
 
     # JWT
     JWT_SECRET_KEY: str = ""
