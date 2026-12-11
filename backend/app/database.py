@@ -1,28 +1,69 @@
 """Async SQLAlchemy database engine, session factory, and dependency injection."""
 
+import asyncio
 import logging
+import os
 from typing import AsyncGenerator
 
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy import text
+from sqlalchemy.pool import NullPool
 
 from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Async engine with connection pooling
-engine = create_async_engine(
-    settings.DATABASE_URL,
-    echo=False,
-    pool_size=20,
-    max_overflow=10,
-    pool_pre_ping=True,
-)
+
+def normalize_asyncpg_scheme(raw_url: str) -> str:
+    """Ensure PostgreSQL URLs from PaaS providers use the asyncpg driver."""
+    if raw_url.startswith("postgres://"):
+        return "postgresql+asyncpg://" + raw_url[len("postgres://"):]
+    if raw_url.startswith("postgresql://"):
+        return "postgresql+asyncpg://" + raw_url[len("postgresql://"):]
+    return raw_url
+
+
+def prepare_async_db_config(raw_url: str) -> tuple[str, dict]:
+    """Normalize scheme, strip unsupported asyncpg params, and map sslmode."""
+    url = make_url(normalize_asyncpg_scheme(raw_url))
+    query = dict(url.query)
+    connect_args: dict = {}
+
+    sslmode = query.pop("sslmode", None)
+    query.pop("channel_binding", None)
+    if sslmode:
+        connect_args["ssl"] = sslmode
+
+    cleaned_url = url.set(query=query).render_as_string(hide_password=False)
+    return cleaned_url, connect_args
+
+
+_db_url, _connect_args = prepare_async_db_config(settings.DATABASE_URL)
+_is_serverless = bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+
+# Use NullPool in serverless runtimes so short-lived functions don't exhaust DB connections.
+if _is_serverless:
+    engine = create_async_engine(
+        _db_url,
+        echo=False,
+        poolclass=NullPool,
+        connect_args=_connect_args,
+    )
+else:
+    engine = create_async_engine(
+        _db_url,
+        echo=False,
+        pool_size=20,
+        max_overflow=10,
+        pool_pre_ping=True,
+        connect_args=_connect_args,
+    )
 
 # Async session factory
 async_session_factory = async_sessionmaker(
@@ -37,11 +78,18 @@ class Base(DeclarativeBase):
     pass
 
 
+_db_initialized = False
+_init_lock = asyncio.Lock()
+
+
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency that yields an async database session.
 
     The session is automatically closed when the request completes.
     """
+    if not _db_initialized:
+        await init_db()
+
     async with async_session_factory() as session:
         try:
             yield session
@@ -53,7 +101,39 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
-    """Initialize the database: ensure pgvector extension is enabled."""
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-        logger.info("pgvector extension ensured")
+    """Initialize the database: ensure pgvector, tables, and default admin exist."""
+    global _db_initialized
+    async with _init_lock:
+        if _db_initialized:
+            return
+
+        import app.models  # noqa: F401 — register all ORM tables on Base.metadata
+        from app.services.auth_service import hash_password
+
+        async with engine.begin() as conn:
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            await conn.run_sync(Base.metadata.create_all)
+
+            existing_admin = await conn.execute(
+                text("SELECT 1 FROM users WHERE email = :email"),
+                {"email": "admin@docuquery.ai"},
+            )
+            if existing_admin.scalar_one_or_none() is None:
+                await conn.execute(
+                    text(
+                        "INSERT INTO users (email, password_hash, full_name, role) "
+                        "VALUES (:email, :password_hash, :full_name, :role) "
+                        "ON CONFLICT (email) DO NOTHING"
+                    ),
+                    {
+                        "email": "admin@docuquery.ai",
+                        "password_hash": hash_password("password123"),
+                        "full_name": "System Admin",
+                        "role": "admin",
+                    },
+                )
+                logger.info("Seeded default admin user (admin@docuquery.ai)")
+
+            logger.info("Database schema and pgvector extension ensured")
+
+        _db_initialized = True

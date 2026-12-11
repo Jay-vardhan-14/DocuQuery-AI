@@ -5,7 +5,7 @@ from logging.config import fileConfig
 
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import context
 
@@ -14,14 +14,13 @@ from app.models.user import User  # noqa: F401
 from app.models.document import Document  # noqa: F401
 from app.models.chunk import DocumentChunk  # noqa: F401
 from app.models.audit_log import AuditLog  # noqa: F401
-from app.database import Base
+from app.database import Base, prepare_async_db_config
 from app.config import settings
 
 # Alembic Config object
 config = context.config
 
-# Override sqlalchemy.url from settings
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+_db_url, _connect_args = prepare_async_db_config(settings.DATABASE_URL)
 
 # Interpret the config file for Python logging
 if config.config_file_name is not None:
@@ -36,9 +35,8 @@ def run_migrations_offline() -> None:
 
     Generates SQL scripts without connecting to the database.
     """
-    url = config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=url,
+        url=_db_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -59,13 +57,13 @@ def do_run_migrations(connection: Connection) -> None:
 async def run_async_migrations() -> None:
     """Run migrations in async mode.
 
-    Creates an async engine from the Alembic config and runs
+    Creates an async engine from the prepared database URL and runs
     migrations using an async connection.
     """
-    connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
+    connectable = create_async_engine(
+        _db_url,
         poolclass=pool.NullPool,
+        connect_args=_connect_args,
     )
 
     async with connectable.connect() as connection:

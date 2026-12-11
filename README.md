@@ -434,6 +434,19 @@ pytest tests/test_prompt_guard.py -v   # Prompt injection detection tests
    docker-compose exec backend python -m scripts.seed
    ```
 
+### Vercel Deployment (24/7 Frontend + Serverless Backend)
+
+[vercel.json](vercel.json) configures both `frontend/` (Vite) and `backend/` (FastAPI via `backend/main.py`) under one Vercel domain:
+
+1. **Create a persistent PostgreSQL database with `pgvector`** (e.g., on **Neon** or **Supabase**) and copy its connection string.
+2. **Import the GitHub repo into Vercel** (leave Root Directory as `./` so `vercel.json` is detected).
+3. **Add Environment Variables in Vercel:**
+   - `DATABASE_URL`: your Neon/Supabase Postgres connection string (SSL params and `asyncpg` driver are handled automatically).
+   - `JWT_SECRET_KEY`: a random 32+ char secret.
+   - `OPENAI_API_KEY`: your OpenAI or Gemini API key (and `OPENAI_BASE_URL` if using Gemini's OpenAI-compatible endpoint).
+   - `REDIS_URL` *(optional)*: Upstash Redis URL for rate limiting (if omitted, rate limiting skips cleanly).
+4. **Deploy:** Vercel serves the React app and routes `/api/*`, `/docs`, `/redoc`, and `/openapi.json` to FastAPI automatically. Tables and the default `admin@docuquery.ai` (`password123`) account are created automatically on first request.
+
 ### GitHub Pages Deployment (Frontend + External Backend)
 
 GitHub Pages only hosts static frontend assets, so the FastAPI backend, PostgreSQL (`pgvector`), and Redis must be hosted separately (e.g., Render, Railway, or Fly.io):

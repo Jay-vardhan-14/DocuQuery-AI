@@ -4,8 +4,9 @@ Supports single and batch embedding generation with retry logic
 and token usage tracking for cost estimation.
 """
 
-import logging
 import asyncio
+import logging
+import random
 from typing import List
 
 from openai import AsyncOpenAI, APIError, RateLimitError, APIConnectionError
@@ -121,14 +122,13 @@ async def _embed_with_retry(
         EmbeddingError: After all retries are exhausted.
     """
     if settings.OPENAI_API_KEY in ("your-key-here", "", None):
-        import numpy as np
         logger.info(
             "Using MOCK embeddings (%d dims) for batch (OPENAI_API_KEY not configured)",
             settings.EMBEDDING_DIMENSIONS,
         )
         return {
             "embeddings": [
-                np.random.rand(settings.EMBEDDING_DIMENSIONS).tolist()
+                [random.random() for _ in range(settings.EMBEDDING_DIMENSIONS)]
                 for _ in texts
             ],
             "token_count": len(" ".join(texts)) // 4,
