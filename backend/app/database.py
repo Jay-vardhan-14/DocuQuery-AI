@@ -30,15 +30,26 @@ def normalize_asyncpg_scheme(raw_url: str) -> str:
 
 
 def prepare_async_db_config(raw_url: str) -> tuple[str, dict]:
-    """Normalize scheme, strip unsupported asyncpg params, and map sslmode."""
+    """Normalize scheme, strip unsupported asyncpg params, and map sslmode/pooler."""
     url = make_url(normalize_asyncpg_scheme(raw_url))
     query = dict(url.query)
     connect_args: dict = {}
 
     sslmode = query.pop("sslmode", None)
     query.pop("channel_binding", None)
+    pgbouncer = query.pop("pgbouncer", None)
     if sslmode:
         connect_args["ssl"] = sslmode
+
+    # Disable prepared statement caches for PgBouncer / Supabase Supavisor poolers
+    is_pooler = (
+        (url.host and "pooler.supabase.com" in url.host)
+        or url.port == 6543
+        or str(pgbouncer).lower() == "true"
+    )
+    if is_pooler:
+        connect_args["statement_cache_size"] = 0
+        connect_args["prepared_statement_cache_size"] = 0
 
     cleaned_url = url.set(query=query).render_as_string(hide_password=False)
     return cleaned_url, connect_args
