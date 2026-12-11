@@ -80,7 +80,11 @@ async def generate_embeddings_batch(
     if not texts:
         raise ValueError("Cannot generate embeddings for empty text list")
 
-    client = _get_client()
+    client = (
+        None
+        if settings.OPENAI_API_KEY in ("your-key-here", "", None)
+        else _get_client()
+    )
     all_embeddings: List[List[float]] = []
     total_tokens = 0
 
@@ -101,7 +105,7 @@ async def generate_embeddings_batch(
 
 
 async def _embed_with_retry(
-    client: AsyncOpenAI,
+    client: AsyncOpenAI | None,
     texts: List[str],
 ) -> dict:
     """Call the OpenAI embedding API with exponential backoff retry.
@@ -118,9 +122,15 @@ async def _embed_with_retry(
     """
     if settings.OPENAI_API_KEY in ("your-key-here", "", None):
         import numpy as np
-        logger.info("Using MOCK embeddings for batch (OPENAI_API_KEY not configured)")
+        logger.info(
+            "Using MOCK embeddings (%d dims) for batch (OPENAI_API_KEY not configured)",
+            settings.EMBEDDING_DIMENSIONS,
+        )
         return {
-            "embeddings": [np.random.rand(1536).tolist() for _ in texts],
+            "embeddings": [
+                np.random.rand(settings.EMBEDDING_DIMENSIONS).tolist()
+                for _ in texts
+            ],
             "token_count": len(" ".join(texts)) // 4,
         }
 

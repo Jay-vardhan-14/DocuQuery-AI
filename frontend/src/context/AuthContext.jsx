@@ -36,6 +36,15 @@ export function AuthProvider({ children }) {
     loadProfile();
   }, [loadProfile]);
 
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      clearTokens();
+      setUser(null);
+    };
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+  }, []);
+
   const login = useCallback(async (email, password) => {
     const tokens = await authApi.login(email, password);
     setTokens(tokens);

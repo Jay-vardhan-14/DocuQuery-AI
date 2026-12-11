@@ -1,11 +1,17 @@
 /**
  * API client for DocuQuery AI backend.
  *
- * All requests are routed through the Vite dev proxy (/api → localhost:8000).
+ * Uses VITE_API_BASE_URL when configured (e.g. GitHub Pages + external backend),
+ * or falls back to relative /api/v1 (Vite dev proxy / Nginx reverse proxy).
  * Handles JWT token management, automatic 401 logout, and JSON parsing.
  */
 
-const API_BASE = '/api/v1';
+const rawBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const API_BASE = rawBaseUrl
+  ? rawBaseUrl.endsWith('/api/v1')
+    ? rawBaseUrl
+    : `${rawBaseUrl}/api/v1`
+  : '/api/v1';
 
 /**
  * Get stored auth tokens.
@@ -57,10 +63,10 @@ async function request(path, options = {}) {
     headers,
   });
 
-  // Handle 401: clear tokens and reload
+  // Handle 401: clear tokens and notify AuthContext
   if (response.status === 401) {
     clearTokens();
-    window.location.href = '/login';
+    window.dispatchEvent(new CustomEvent('auth:unauthorized'));
     throw new Error('Session expired');
   }
 
@@ -68,9 +74,15 @@ async function request(path, options = {}) {
 }
 
 /**
- * Parse JSON response, throwing on error status.
+ * Parse JSON response, throwing on error status or non-JSON payloads.
  */
 async function parseResponse(response) {
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      `Unexpected server response (${response.status}). Verify the backend API URL is reachable.`
+    );
+  }
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data.detail || `Request failed (${response.status})`);

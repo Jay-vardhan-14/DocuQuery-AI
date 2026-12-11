@@ -264,19 +264,20 @@ Executives are entitled to 6-12 months of severance upon involuntary termination
 ]
 
 
-def generate_mock_embedding(dimensions: int = 1536) -> List[float]:
+def generate_mock_embedding(dimensions: int | None = None) -> List[float]:
     """Generate a random unit vector to use as a mock embedding.
 
     Produces a normalized random vector that mimics the structure
     of a real embedding without calling the OpenAI API.
 
     Args:
-        dimensions: Vector dimensionality (default 1536).
+        dimensions: Vector dimensionality (defaults to settings.EMBEDDING_DIMENSIONS).
 
     Returns:
         List of floats representing a normalized random vector.
     """
-    raw = [random.gauss(0, 1) for _ in range(dimensions)]
+    dims = dimensions if dimensions is not None else settings.EMBEDDING_DIMENSIONS
+    raw = [random.gauss(0, 1) for _ in range(dims)]
     magnitude = sum(x * x for x in raw) ** 0.5
     return [x / magnitude for x in raw]
 
@@ -458,7 +459,7 @@ if __name__ == "__main__":
         action="store_true",
         default=False,
         help=(
-            "Use random 1536-dim vectors instead of calling the OpenAI API. "
+            "Use random vectors of configured embedding dimensionality instead of calling the API. "
             "Allows running the demo without an OPENAI_API_KEY."
         ),
     )

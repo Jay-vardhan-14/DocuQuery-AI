@@ -434,6 +434,15 @@ pytest tests/test_prompt_guard.py -v   # Prompt injection detection tests
    docker-compose exec backend python -m scripts.seed
    ```
 
+### GitHub Pages Deployment (Frontend + External Backend)
+
+GitHub Pages only hosts static frontend assets, so the FastAPI backend, PostgreSQL (`pgvector`), and Redis must be hosted separately (e.g., Render, Railway, or Fly.io):
+
+1. **Deploy the backend** (`./backend`) with PostgreSQL + `pgvector` and Redis, and set `CORS_ORIGINS` to include your GitHub Pages origin (e.g., `https://jay-vardhan-14.github.io`).
+2. **Enable GitHub Pages:** In your GitHub repo go to **Settings → Pages → Build and deployment**, and set **Source** to **GitHub Actions**.
+3. **Set the backend URL variable:** In **Settings → Secrets and variables → Actions → Variables**, add `VITE_API_BASE_URL` pointing to your deployed backend URL (e.g., `https://your-backend.onrender.com`).
+4. **Deploy:** Pushing to `main` (or running the **Deploy Frontend to GitHub Pages** workflow manually) builds `frontend/dist` with the repository subpath (`VITE_BASE_PATH`) and publishes it to Pages.
+
 ### Health Checks
 
 All services include health checks:
