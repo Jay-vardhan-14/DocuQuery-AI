@@ -22,9 +22,15 @@ class ChunkResult(TypedDict):
     chunk_index: int
 
 
-# Initialize tiktoken encoder for token counting
-# cl100k_base is the encoding used by text-embedding-3-small and gpt-4o-mini
-_encoder = tiktoken.get_encoding("cl100k_base")
+# Lazy tiktoken encoder so cold-start import does not trigger cache/network I/O
+_encoder = None
+
+
+def _get_encoder():
+    global _encoder
+    if _encoder is None:
+        _encoder = tiktoken.get_encoding("cl100k_base")
+    return _encoder
 
 
 def count_tokens(text: str) -> int:
@@ -38,7 +44,7 @@ def count_tokens(text: str) -> int:
     Returns:
         Number of tokens.
     """
-    return len(_encoder.encode(text))
+    return len(_get_encoder().encode(text))
 
 
 def chunk_document(text: str) -> List[ChunkResult]:
